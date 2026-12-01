@@ -30,24 +30,17 @@ CURRENCIES = {
 }
 
 FLAGS = {
-    "MNT": "🇲🇳",
-    "USD": "🇺🇸",
-    "EUR": "🇪🇺",
-    "CNY": "🇨🇳",
-    "KRW": "🇰🇷",
-    "JPY": "🇯🇵",
-    "GBP": "🇬🇧",
-    "AUD": "🇦🇺",
-    "CAD": "🇨🇦",
-    "SGD": "🇸🇬",
-    "CHF": "🇨🇭",
-    "INR": "🇮🇳",
-    "THB": "🇹🇭",
-    "RUB": "🇷🇺"
+    "MNT": "🇲🇳", "USD": "🇺🇸",
+    "EUR": "🇪🇺", "CNY": "🇨🇳",
+    "KRW": "🇰🇷", "JPY": "🇯🇵",
+    "GBP": "🇬🇧", "AUD": "🇦🇺",
+    "CAD": "🇨🇦", "SGD": "🇸🇬",
+    "CHF": "🇨🇭", "INR": "🇮🇳",
+    "THB": "🇹🇭", "RUB": "🇷🇺"
 }
 
-def currency_label(code):
-    return f"{FLAGS.get(code, '💱')} {code} - {CURRENCIES[code]}"
+def label(code):
+    return f"{FLAGS[code]} {code} - {CURRENCIES[code]}"
 
 @st.cache_data(ttl=3600)
 def get_rate(base, quote):
@@ -55,26 +48,10 @@ def get_rate(base, quote):
         return 1.0, str(date.today())
 
     url = f"{API}/rate/{base}/{quote}"
-    response = requests.get(url, timeout=15)
-    response.raise_for_status()
-
-    data = response.json()
+    r = requests.get(url, timeout=15)
+    r.raise_for_status()
+    data = r.json()
     return data["rate"], data["date"]
-
-@st.cache_data(ttl=3600)
-def get_mnt_rates():
-    url = f"{API}/rates"
-    params = {
-        "base": "MNT",
-        "quotes": ",".join(CURRENCIES.keys())
-    }
-
-    response = requests.get(
-        url, params=params, timeout=20
-    )
-    response.raise_for_status()
-
-    return response.json()
 
 @st.cache_data(ttl=3600)
 def get_history(base, quote, start, end):
@@ -85,85 +62,84 @@ def get_history(base, quote, start, end):
         "from": start,
         "to": end
     }
+    r = requests.get(url, params=params, timeout=20)
+    r.raise_for_status()
+    return r.json()
 
-    response = requests.get(
-        url, params=params, timeout=20
-    )
-    response.raise_for_status()
+@st.cache_data(ttl=3600)
+def get_mongolbank():
+    url = "https://www.mongolbank.mn/api/v1/currencyrate"
+    r = requests.get(url, timeout=15)
+    r.raise_for_status()
+    return r.json()
 
-    return response.json()
-
-# ---------------- DESIGN ----------------
+# DESIGN
 
 st.markdown("""
 <style>
 .stApp {
-    background-color: #f5f8ff;
+    background-color: #f4f7fc;
 }
 h1, h2, h3 {
-    color: #163b70;
+    color: #173b70;
 }
 div[data-testid="stMetric"] {
     background: white;
     padding: 18px;
     border-radius: 15px;
-    border: 1px solid #e2eaf7;
+    border: 1px solid #e1e9f5;
 }
 </style>
 """, unsafe_allow_html=True)
 
 st.title("💱 RateFlow")
-st.caption("Валютын ханш • Хөрвүүлэлт • Ханшийн түүх")
+st.caption("Валютын ханш • Хөрвүүлэлт • Санхүүгийн мэдээлэл")
 
-st.sidebar.title("RateFlow")
+# MENU
+
+st.sidebar.title("💱 RateFlow")
+st.sidebar.caption("Таны валютын туслах")
+
 page = st.sidebar.radio(
     "Үндсэн цэс",
     [
         "🏠 Нүүр хуудас",
         "💱 Валют хөрвүүлэх",
         "📊 Ханшийн график",
+        "🏦 Монголбанкны ханш",
+        "🏛️ Арилжааны банкнууд",
         "⭐ Миний валютууд"
     ]
 )
 
 st.sidebar.markdown("---")
-st.sidebar.caption("Ханшийн эх сурвалж: Frankfurter API")
+st.sidebar.caption("RateFlow © 2026")
 
-# ---------------- HOME ----------------
+# HOME
 
 if page == "🏠 Нүүр хуудас":
+
     st.header("Өнөөдрийн валютын ханш")
-    st.write(
-        "Монгол төгрөгтэй харьцуулсан "
-        "валютын лавлах ханш."
-    )
+    st.write("Олон улсын валютын лавлах ханш")
 
     try:
-        data = get_mnt_rates()
-
-        rate_map = {
-            item["quote"]: item["rate"]
-            for item in data
-        }
-
-        columns = st.columns(4)
-
-        popular = ["USD", "CNY", "KRW", "EUR"]
+        popular = ["USD", "EUR", "CNY", "KRW"]
+        cols = st.columns(4)
 
         for i, code in enumerate(popular):
-            rate = rate_map.get(code)
+            rate, rate_date = get_rate(code, "MNT")
+            cols[i].metric(
+                f"{FLAGS[code]} {code}",
+                f"{rate:,.2f} ₮"
+            )
 
-            if rate:
-                columns[i].metric(
-                    f"{FLAGS[code]} {code}",
-                    f"{1 / rate:,.2f} ₮"
-                )
+        st.caption(f"Мэдээллийн огноо: {rate_date}")
 
-        st.subheader("Валютын ханшийн хүснэгт")
+        st.subheader("Бүх валютын ханш")
 
         search = st.text_input(
             "Валют хайх",
-            placeholder="USD, KRW, CNY..."
+            placeholder="USD, EUR, CNY..."
         ).upper().strip()
 
         rows = []
@@ -175,40 +151,36 @@ if page == "🏠 Нүүр хуудас":
             if search and search not in code:
                 continue
 
-            rate = rate_map.get(code)
-
-            if rate:
+            try:
+                rate, _ = get_rate(code, "MNT")
                 rows.append({
                     "Валют": code,
                     "Нэр": CURRENCIES[code],
-                    "1 валютын ханш (₮)": round(1 / rate, 2)
+                    "Ханш (₮)": round(rate, 2)
                 })
-
-        df = pd.DataFrame(rows)
+            except Exception:
+                continue
 
         st.dataframe(
-            df,
+            pd.DataFrame(rows),
             use_container_width=True,
             hide_index=True
         )
 
-        st.caption(
-            "Ханш нь лавлах ханш бөгөөд "
-            "банк, валют арилжааны газрын "
-            "авах/зарах ханшаас ялгаатай байж болно."
+        st.info(
+            "Энэ хэсэгт олон улсын лавлах ханш харагдана. "
+            "Банкны авах, зарах ханш биш."
         )
 
-    except Exception as e:
-        st.error(
-            "Ханш татахад алдаа гарлаа. "
-            "Интернэтээ шалгаад дахин оролдоно уу."
-        )
+    except Exception:
+        st.error("Ханш татахад алдаа гарлаа.")
 
-# ---------------- CONVERTER ----------------
+# CONVERTER
 
 elif page == "💱 Валют хөрвүүлэх":
-    st.header("Валют хөрвүүлэгч")
-    st.write("Хүссэн дүнгээ өөр валют руу хөрвүүлээрэй.")
+
+    st.header("💱 Валют хөрвүүлэгч")
+    st.write("Өөрийн хүссэн мөнгөн дүнг хөрвүүлээрэй.")
 
     col1, col2 = st.columns(2)
 
@@ -216,15 +188,14 @@ elif page == "💱 Валют хөрвүүлэх":
         amount = st.number_input(
             "Мөнгөн дүн",
             min_value=0.0,
-            value=10000.0,
-            step=1000.0
+            value=10000.0
         )
 
         base = st.selectbox(
             "Эх валют",
             list(CURRENCIES.keys()),
             index=0,
-            format_func=currency_label
+            format_func=label
         )
 
     with col2:
@@ -232,7 +203,7 @@ elif page == "💱 Валют хөрвүүлэх":
             "Хөрвүүлэх валют",
             list(CURRENCIES.keys()),
             index=1,
-            format_func=currency_label
+            format_func=label
         )
 
     if st.button("Хөрвүүлэх", type="primary"):
@@ -245,19 +216,18 @@ elif page == "💱 Валют хөрвүүлэх":
                 f"{result:,.2f} {quote}"
             )
 
-            st.info(
-                f"1 {base} = {rate:,.6f} {quote}"
-            )
-
+            st.metric("Хөрвүүлсэн дүн", f"{result:,.2f} {quote}")
+            st.write(f"1 {base} = {rate:,.6f} {quote}")
             st.caption(f"Ханшийн огноо: {rate_date}")
 
         except Exception:
-            st.error("Ханш авах боломжгүй байна.")
+            st.error("Ханш авахад алдаа гарлаа.")
 
-# ---------------- CHART ----------------
+# CHART
 
 elif page == "📊 Ханшийн график":
-    st.header("Ханшийн өөрчлөлтийн график")
+
+    st.header("📊 Ханшийн өөрчлөлт")
 
     col1, col2 = st.columns(2)
 
@@ -266,7 +236,7 @@ elif page == "📊 Ханшийн график":
             "Эх валют",
             list(CURRENCIES.keys()),
             index=1,
-            format_func=currency_label
+            format_func=label
         )
 
     with col2:
@@ -274,7 +244,7 @@ elif page == "📊 Ханшийн график":
             "Харьцуулах валют",
             list(CURRENCIES.keys()),
             index=0,
-            format_func=currency_label
+            format_func=label
         )
 
     start = st.date_input(
@@ -290,42 +260,122 @@ elif page == "📊 Ханшийн график":
     if st.button("График харах"):
         if start > end:
             st.warning("Огноогоо зөв сонгоно уу.")
-
         else:
             try:
                 history = get_history(
-                    base,
-                    quote,
+                    base, quote,
                     start.isoformat(),
                     end.isoformat()
                 )
 
                 if history:
                     df = pd.DataFrame(history)
-
                     df["date"] = pd.to_datetime(df["date"])
-
                     df = df.sort_values("date")
-
                     df = df.set_index("date")
 
                     st.line_chart(df["rate"])
-
-                    st.dataframe(
-                        df[["rate"]],
-                        use_container_width=True
-                    )
-
+                    st.dataframe(df, use_container_width=True)
                 else:
-                    st.info("Энэ хугацаанд ханш олдсонгүй.")
+                    st.info("Ханшийн мэдээлэл олдсонгүй.")
 
             except Exception:
                 st.error("График татахад алдаа гарлаа.")
 
-# ---------------- FAVORITES ----------------
+# MONGOLBANK
+
+elif page == "🏦 Монголбанкны ханш":
+
+    st.header("🏦 Монголбанкны албан ханш")
+
+    st.write(
+        "Монголбанкны зарласан валютын лавлах ханш."
+    )
+
+    if st.button("Монголбанкны ханш татах"):
+        try:
+            data = get_mongolbank()
+
+            if data.get("success"):
+                result = data.get("result", {})
+
+                rows = []
+
+                for code, value in result.items():
+                    if code == "RATE_DATE":
+                        continue
+
+                    try:
+                        rows.append({
+                            "Валют": code,
+                            "Ханш (₮)": float(value)
+                        })
+                    except (ValueError, TypeError):
+                        continue
+
+                st.dataframe(
+                    pd.DataFrame(rows),
+                    use_container_width=True,
+                    hide_index=True
+                )
+
+                st.caption(
+                    f"Ханшийн огноо: "
+                    f"{result.get('RATE_DATE', 'Тодорхойгүй')}"
+                )
+
+            else:
+                st.warning("Мэдээлэл олдсонгүй.")
+
+        except Exception:
+            st.error(
+                "Монголбанкны мэдээллийг татаж чадсангүй. "
+                "API-ийн хариу өөрчлөгдсөн байж болно."
+            )
+
+    st.markdown(
+        "[Монголбанкны албан ёсны сайт](https://www.mongolbank.mn/)"
+    )
+
+# COMMERCIAL BANKS
+
+elif page == "🏛️ Арилжааны банкнууд":
+
+    st.header("🏛️ Монголын арилжааны банкнууд")
+
+    st.write(
+        "Банк бүрийн валютын авах, зарах ханш "
+        "өөр өөр байдаг."
+    )
+
+    banks = {
+        "Хаан банк": "https://www.khanbank.com/",
+        "Голомт банк": "https://www.golomtbank.com/",
+        "Төрийн банк": "https://www.statebank.mn/",
+        "Хас банк": "https://www.xacbank.mn/",
+        "Худалдаа хөгжлийн банк": "https://www.tdbm.mn/",
+        "Капитрон банк": "https://www.capitronbank.mn/"
+    }
+
+    for bank, url in banks.items():
+        with st.expander(bank):
+            st.write("Албан ёсны сайтаас ханшийг шалгана уу.")
+            st.link_button(
+                f"{bank} сайт руу орох",
+                url
+            )
+
+    st.warning(
+        "Энэ хувилбарт банкны авах, зарах ханшийг "
+        "автоматаар татаж байгаа биш. "
+        "Банкны албан ёсны мэдээллийн холбоосыг харуулж байна."
+    )
+
+# FAVORITES
 
 elif page == "⭐ Миний валютууд":
-    st.header("Миний валютууд")
+
+    st.header("⭐ Миний дуртай валютууд")
 
     if "favorites" not in st.session_state:
         st.session_state.favorites = [
@@ -333,10 +383,10 @@ elif page == "⭐ Миний валютууд":
         ]
 
     selected = st.multiselect(
-        "Дуртай валютуудаа сонго",
+        "Валютуудаа сонгоно уу",
         list(CURRENCIES.keys()),
         default=st.session_state.favorites,
-        format_func=currency_label
+        format_func=label
     )
 
     st.session_state.favorites = selected
@@ -344,35 +394,20 @@ elif page == "⭐ Миний валютууд":
     if st.button("Ханш харах"):
         for code in selected:
             try:
-                rate, rate_date = get_rate(
-                    code, "MNT"
-                )
-
+                rate, rate_date = get_rate(code, "MNT")
                 st.metric(
-                    currency_label(code),
+                    label(code),
                     f"{rate:,.2f} ₮"
                 )
-
+                st.caption(f"Огноо: {rate_date}")
             except Exception:
                 st.warning(f"{code} ханш олдсонгүй.")
 
+# FOOTER
+
 st.markdown("---")
+
 st.caption(
-    "RateFlow © 2026 | "
-    "Валютын ханшийн мэдээлэл лавлах зориулалттай."
+    "💱 RateFlow © 2026 | "
+    "Валютын ханшийн лавлах болон хөрвүүлэгч"
 )
-
-@st.cache_data(ttl=3600)
-def get_mongolbank_rates():
-    url = "https://www.mongolbank.mn/api/v1/currencyrate"
-
-    response = requests.get(url, timeout=15)
-    response.raise_for_status()
-
-    data = response.json()
-
-    if not data.get("success"):
-        raise ValueError("Монголбанкны мэдээлэл олдсонгүй")
-
-    return data["result"]
-
