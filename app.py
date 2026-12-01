@@ -361,3 +361,18 @@ st.caption(
     "RateFlow © 2026 | "
     "Валютын ханшийн мэдээлэл лавлах зориулалттай."
 )
+
+@st.cache_data(ttl=3600)
+def get_mongolbank_rates():
+    url = "https://www.mongolbank.mn/api/v1/currencyrate"
+
+    response = requests.get(url, timeout=15)
+    response.raise_for_status()
+
+    data = response.json()
+
+    if not data.get("success"):
+        raise ValueError("Монголбанкны мэдээлэл олдсонгүй")
+
+    return data["result"]
+
